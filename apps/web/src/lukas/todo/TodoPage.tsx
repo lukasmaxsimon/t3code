@@ -1,12 +1,13 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal German-only frontend, copy is intentionally not run through gt */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useRouter } from "@tanstack/react-router";
-import { ListTodoIcon } from "lucide-react";
-import type { MouseEvent } from "react";
+import { CheckIcon, ChevronRightIcon, ListTodoIcon } from "lucide-react";
+import { useState, type MouseEvent } from "react";
 
 import { isElectron } from "~/env";
 import { resolveThreadStatusPill } from "../../components/Sidebar.logic";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
+import { Button } from "../../components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../../components/ui/empty";
 import { SidebarInset } from "../../components/ui/sidebar";
 import { cn } from "../../lib/utils";
@@ -15,19 +16,23 @@ import { useProjects } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
 import { LUKAS_OPEN_IN_SPLIT, navigateToThread, openThreadInSplit } from "../threadMenu";
 import {
+  TODO_COUNTED_GROUPS,
   TODO_GROUP_LABEL,
   TODO_GROUP_ORDER,
+  TODO_RECENT_DAYS,
   TODO_REASON_LABEL,
   formatSince,
   type TodoGroup,
   type TodoItem,
 } from "./todoItems";
+import { useSettleTodoThreads } from "./useSettleTodoThreads";
 import { useMinuteClock, useTodoItems } from "./useTodoItems";
 
 const GROUP_DOT: Record<TodoGroup, string> = {
   waiting: "bg-warning",
   done: "bg-success",
   failed: "bg-destructive",
+  older: "bg-muted-foreground/40",
 };
 
 const OPEN = "lukas:open";
@@ -37,11 +42,13 @@ function TodoRow({
   projectTitle,
   environmentLabel,
   now,
+  onSettle,
 }: {
   item: TodoItem;
   now: string;
   projectTitle: string | null;
   environmentLabel: string | null;
+  onSettle?: (() => void) | undefined;
 }) {
   const router = useRouter();
   const { thread } = item;
@@ -69,12 +76,12 @@ function TodoRow({
   };
 
   return (
-    <li>
+    <li className="group/row relative flex items-start">
       <button
         type="button"
         onClick={() => navigateToThread(threadRef, router)}
         onContextMenu={showMenu}
-        className="group flex w-full cursor-pointer items-start gap-3 rounded-md px-3 py-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="group flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-md px-3 py-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span
           aria-hidden
@@ -108,9 +115,21 @@ function TodoRow({
           ) : null}
         </span>
         <span className="mt-0.5 shrink-0 text-xs text-muted-foreground tabular-nums">
-          {formatSince(item.since, now)}
+          {formatSince(item.group === "older" ? item.lastActivity : item.since, now)}
         </span>
       </button>
+      {onSettle ? (
+        <Button
+          variant="ghost"
+          size="xs"
+          className="mt-1.5 mr-1 shrink-0"
+          onClick={onSettle}
+          aria-label={`„${thread.title}“ erledigen`}
+        >
+          <CheckIcon aria-hidden />
+          Erledigen
+        </Button>
+      ) : null}
     </li>
   );
 }
@@ -127,7 +146,15 @@ export function TodoPage() {
   const environmentLabelById = new Map(
     environments.map((environment) => [environment.environmentId, environment.label]),
   );
-  const total = TODO_GROUP_ORDER.reduce((sum, group) => sum + groups[group].length, 0);
+  const total = TODO_COUNTED_GROUPS.reduce((sum, group) => sum + groups[group].length, 0);
+  const isEmpty = total === 0 && groups.older.length === 0;
+  const [olderOpen, setOlderOpen] = useState(false);
+  const [settlingAll, setSettlingAll] = useState(false);
+  const { settleOne, settleAll } = useSettleTodoThreads();
+  const settleOlder = () => {
+    setSettlingAll(true);
+    void settleAll(groups.older).finally(() => setSettlingAll(false));
+  };
 
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
@@ -138,7 +165,7 @@ export function TodoPage() {
           <span className="text-xs text-muted-foreground tabular-nums">{total}</span>
         </WorkspacePageHeader>
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
-          {total === 0 ? (
+          {isEmpty ? (
             <Empty className="h-full">
               <EmptyHeader>
                 <EmptyTitle>Nichts zu tun</EmptyTitle>
@@ -152,32 +179,74 @@ export function TodoPage() {
               {TODO_GROUP_ORDER.map((group) =>
                 groups[group].length === 0 ? null : (
                   <section key={group} aria-labelledby={`lukas-todo-${group}`}>
-                    <h2
-                      id={`lukas-todo-${group}`}
-                      className="mb-1 flex items-center gap-2 px-3 text-xs font-medium text-muted-foreground"
-                    >
-                      {TODO_GROUP_LABEL[group]}
-                      <span className="tabular-nums">{groups[group].length}</span>
-                    </h2>
-                    <ul className="flex flex-col gap-px">
-                      {groups[group].map((item) => (
-                        <TodoRow
-                          key={`${item.thread.environmentId}:${item.thread.id}`}
-                          item={item}
-                          now={now}
-                          projectTitle={
-                            projectTitleByKey.get(
-                              `${item.thread.environmentId}:${item.thread.projectId}`,
-                            ) ?? null
-                          }
-                          environmentLabel={
-                            showEnvironment
-                              ? (environmentLabelById.get(item.thread.environmentId) ?? null)
-                              : null
-                          }
-                        />
-                      ))}
-                    </ul>
+                    {group === "older" ? (
+                      <div className="mb-1 flex items-center gap-2 pr-1">
+                        <button
+                          type="button"
+                          id={`lukas-todo-${group}`}
+                          aria-expanded={olderOpen}
+                          aria-controls="lukas-todo-older-list"
+                          onClick={() => setOlderOpen((open) => !open)}
+                          className="flex cursor-pointer items-center gap-1 rounded-md px-3 py-0.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        >
+                          <ChevronRightIcon
+                            aria-hidden
+                            className={cn(
+                              "size-3.5 -ml-1 transition-transform",
+                              olderOpen && "rotate-90",
+                            )}
+                          />
+                          {TODO_GROUP_LABEL[group]}
+                          <span className="ml-1 tabular-nums">{groups[group].length}</span>
+                          <span className="ml-2 font-normal text-muted-foreground/70">
+                            gelesen, über {TODO_RECENT_DAYS} Tage still
+                          </span>
+                        </button>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          className="ml-auto"
+                          disabled={settlingAll}
+                          onClick={settleOlder}
+                        >
+                          <CheckIcon aria-hidden />
+                          Alle erledigen
+                        </Button>
+                      </div>
+                    ) : (
+                      <h2
+                        id={`lukas-todo-${group}`}
+                        className="mb-1 flex items-center gap-2 px-3 text-xs font-medium text-muted-foreground"
+                      >
+                        {TODO_GROUP_LABEL[group]}
+                        <span className="tabular-nums">{groups[group].length}</span>
+                      </h2>
+                    )}
+                    {group === "older" && !olderOpen ? null : (
+                      <ul
+                        id={group === "older" ? "lukas-todo-older-list" : undefined}
+                        className="flex flex-col gap-px"
+                      >
+                        {groups[group].map((item) => (
+                          <TodoRow
+                            key={`${item.thread.environmentId}:${item.thread.id}`}
+                            item={item}
+                            now={now}
+                            onSettle={group === "older" ? () => void settleOne(item) : undefined}
+                            projectTitle={
+                              projectTitleByKey.get(
+                                `${item.thread.environmentId}:${item.thread.projectId}`,
+                              ) ?? null
+                            }
+                            environmentLabel={
+                              showEnvironment
+                                ? (environmentLabelById.get(item.thread.environmentId) ?? null)
+                                : null
+                            }
+                          />
+                        ))}
+                      </ul>
+                    )}
                   </section>
                 ),
               )}

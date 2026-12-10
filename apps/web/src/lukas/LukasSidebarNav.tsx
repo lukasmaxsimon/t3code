@@ -105,6 +105,7 @@ export function LukasSidebarNav() {
   const todo = useTodoItems();
   const splitCount = useSplitPaneKeys().length;
   const waiting = todo.waiting.length;
+  // "Älter" stays out of the count on purpose.
   const open = (path: typeof LUKAS_TODO_PATH | typeof LUKAS_SPLIT_PATH) => {
     if (isMobile) setOpenMobile(false);
     void router.navigate({ to: path });

@@ -13,6 +13,7 @@ Alles Eigene liegt in `apps/web/src/lukas/`. Diese Liste nennt jede T3-Datei, di
 ## Wiederverwendete T3-Teile
 
 - Daten: `useQuietThreadShells`, `useDelegatedUnderParent`, `useHiddenThreadKeys` (dieselben Atoms wie Seitenleiste und Toasts), `partitionThreadList` und `resolveThreadListStatus` aus `@t3tools/client-runtime`.
+- Erledigen in „Zu tun“: `useThreadActions().settleThread`, dieselbe Aktion wie „Settle thread“ im Thread-Menü, samt Undo-Hinweis. „Letzte Aktivität“ für die Gruppe „Älter“ ist wie `threadActivityAtMs` im Server-Auto-Settle definiert (letzte Nutzernachricht oder Laufzeitpunkt, sonst Erstellung).
 - Thread-Spalten: `ChatView` im `embedded`-Modus, so wie `WorkflowThreadPane` ihn nutzt, dazu `BackgroundThreadContext`, `ComposerHandleContext`, `useOpenThreadFamily`, `PoppedOutThreadState`.
 - Oberfläche: `SidebarInset`, `WorkspacePageHeader`, `Empty`, `Button`, Kontextmenü über `readLocalApi().contextMenu`, `toastManager`.
 

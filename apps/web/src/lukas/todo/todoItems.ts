@@ -6,7 +6,14 @@ import {
   resolveThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
 
-export type TodoGroup = "waiting" | "done" | "failed";
+export type TodoGroup = "waiting" | "done" | "failed" | "older";
+
+/**
+ * A read completion whose last activity lies further back than this moves from
+ * "Fertig, ungelesen" to the collapsed group "Älter". Unread ones stay regardless of age.
+ */
+export const TODO_RECENT_DAYS = 7;
+const TODO_RECENT_MS = TODO_RECENT_DAYS * 24 * 60 * 60 * 1000;
 
 export type TodoReason = "approval" | "input" | "request" | "limited" | "completed" | "failed";
 
@@ -18,9 +25,18 @@ export interface TodoItem {
   readonly since: string;
   /** Completion the user has not opened yet. */
   readonly unseen: boolean;
+  /**
+   * ISO timestamp of the latest activity, defined like the server's auto-settle
+   * (`threadActivityAtMs` in ThreadSettlementService): latest user message or run timestamp,
+   * else creation. Metadata changes such as pin, rename or un-settle do not count.
+   */
+  readonly lastActivity: string;
 }
 
-export const TODO_GROUP_ORDER: ReadonlyArray<TodoGroup> = ["waiting", "done", "failed"];
+export const TODO_GROUP_ORDER: ReadonlyArray<TodoGroup> = ["waiting", "done", "failed", "older"];
+
+/** Groups that count as open work; "older" is left out of the sidebar count. */
+export const TODO_COUNTED_GROUPS: ReadonlyArray<TodoGroup> = ["waiting", "done", "failed"];
 
 const parse = (value: string | null | undefined) => {
   if (!value) return Number.NaN;
@@ -38,9 +54,37 @@ function firstTimestamp(...candidates: ReadonlyArray<string | null | undefined>)
  * Classifies one visible, unsettled, unsnoozed thread. Mirrors the status logic of T3's
  * ThreadNotificationCoordinator so the list agrees with the toasts.
  */
+function latestTimestamp(
+  fallback: string,
+  ...candidates: ReadonlyArray<string | null | undefined>
+): string {
+  let best = Number.NEGATIVE_INFINITY;
+  let bestValue = fallback;
+  for (const candidate of candidates) {
+    const value = parse(candidate);
+    if (!Number.isNaN(value) && value > best && candidate) {
+      best = value;
+      bestValue = candidate;
+    }
+  }
+  return bestValue;
+}
+
+function lastActivityOf(thread: EnvironmentThreadShell): string {
+  const run = thread.latestRun;
+  return latestTimestamp(
+    thread.createdAt,
+    thread.latestUserMessageAt,
+    run?.requestedAt,
+    run?.startedAt,
+    run?.completedAt,
+  );
+}
+
 export function classifyTodoThread(thread: EnvironmentThreadShell): TodoItem | null {
   const status = resolveThreadListStatus(thread);
   const run = thread.latestRun;
+  const lastActivity = lastActivityOf(thread);
   switch (status) {
     case "approval":
     case "input":
@@ -57,6 +101,7 @@ export function classifyTodoThread(thread: EnvironmentThreadShell): TodoItem | n
           thread.updatedAt,
         ),
         unseen: false,
+        lastActivity,
       };
     case "failed":
       return {
@@ -65,6 +110,7 @@ export function classifyTodoThread(thread: EnvironmentThreadShell): TodoItem | n
         thread,
         since: firstTimestamp(run?.completedAt, thread.runtime?.updatedAt, thread.updatedAt),
         unseen: false,
+        lastActivity,
       };
     case "ready":
       if (run?.status === "failed") {
@@ -74,6 +120,7 @@ export function classifyTodoThread(thread: EnvironmentThreadShell): TodoItem | n
           thread,
           since: firstTimestamp(run.completedAt, thread.updatedAt),
           unseen: false,
+          lastActivity,
         };
       }
       if (run?.status === "completed") {
@@ -83,6 +130,7 @@ export function classifyTodoThread(thread: EnvironmentThreadShell): TodoItem | n
           thread,
           since: firstTimestamp(run.completedAt, thread.updatedAt),
           unseen: hasUnseenCompletion(thread),
+          lastActivity,
         };
       }
       return null;
@@ -113,11 +161,17 @@ export function deriveTodoItems(input: {
     ...partition.activeThreads,
     ...partition.workingThreads,
   ];
-  const groups: Record<TodoGroup, TodoItem[]> = { waiting: [], done: [], failed: [] };
+  const groups: Record<TodoGroup, TodoItem[]> = { waiting: [], done: [], failed: [], older: [] };
+  const recentFrom = parse(input.now) - TODO_RECENT_MS;
   for (const thread of candidates) {
     if (input.hiddenThreadKeys.has(input.hiddenKeyOf(thread))) continue;
     const item = classifyTodoThread(thread);
-    if (item) groups[item.group].push(item);
+    if (!item) continue;
+    if (item.group === "done" && !item.unseen && parse(item.lastActivity) < recentFrom) {
+      groups.older.push({ ...item, group: "older" });
+    } else {
+      groups[item.group].push(item);
+    }
   }
   // Longest wait first for open questions; newest first for results.
   groups.waiting.sort((a, b) => parse(a.since) - parse(b.since));
@@ -125,6 +179,7 @@ export function deriveTodoItems(input: {
     (a, b) => Number(b.unseen) - Number(a.unseen) || parse(b.since) - parse(a.since),
   );
   groups.failed.sort((a, b) => parse(b.since) - parse(a.since));
+  groups.older.sort((a, b) => parse(b.lastActivity) - parse(a.lastActivity));
   return groups;
 }
 
@@ -132,6 +187,7 @@ export const TODO_GROUP_LABEL: Record<TodoGroup, string> = {
   waiting: "Wartet auf mich",
   done: "Fertig, ungelesen",
   failed: "Fehlgeschlagen",
+  older: "Älter",
 };
 
 export const TODO_REASON_LABEL: Record<TodoReason, string> = {
