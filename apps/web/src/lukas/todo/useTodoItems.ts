@@ -1,11 +1,14 @@
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { useEffect, useState } from "react";
 
+import { resolveThreadLastVisitedAt } from "../../components/Sidebar.logic";
 import {
   useDelegatedUnderParent,
   useHiddenThreadKeys,
   useQuietThreadShells,
 } from "../../state/entities";
+import { useUiStateStore } from "../../uiStateStore";
 import { deriveTodoItems } from "./todoItems";
 
 /** Local clock only, so a snooze that ends shows up without a data change. No server polling. */
@@ -28,12 +31,19 @@ export function useTodoItems() {
   const delegatedUnderParent = useDelegatedUnderParent();
   const hiddenThreadKeys = useHiddenThreadKeys();
   const now = useMinuteClock();
+  // Local visit marks, only used for servers without visit tracking (like SidebarThreadRow).
+  const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   return deriveTodoItems({
     threads,
     delegatedUnderParent,
     hiddenThreadKeys,
     hiddenKeyOf: (thread) =>
       threadKey({ environmentId: thread.environmentId, threadId: thread.id }),
+    lastVisitedAtOf: (thread) =>
+      resolveThreadLastVisitedAt(
+        thread.lastVisitedAt,
+        localLastVisitedAtById[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
+      ),
     now,
   });
 }

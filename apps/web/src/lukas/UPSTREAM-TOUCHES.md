@@ -13,7 +13,8 @@ Alles Eigene liegt in `apps/web/src/lukas/`. Diese Liste nennt jede T3-Datei, di
 ## Wiederverwendete T3-Teile
 
 - Daten: `useQuietThreadShells`, `useDelegatedUnderParent`, `useHiddenThreadKeys` (dieselben Atoms wie Seitenleiste und Toasts), `partitionThreadList` und `resolveThreadListStatus` aus `@t3tools/client-runtime`.
-- Erledigen in „Zu tun“: `useThreadActions().settleThread`, dieselbe Aktion wie „Settle thread“ im Thread-Menü, samt Undo-Hinweis. „Letzte Aktivität“ für die Gruppe „Älter“ ist wie `threadActivityAtMs` im Server-Auto-Settle definiert (letzte Nutzernachricht oder Laufzeitpunkt, sonst Erstellung).
+- Erledigen in „Zu tun“: `useThreadActions().settleThread`, dieselbe Aktion wie „Settle thread“ im Thread-Menü, samt Undo-Hinweis. „Letzte Aktivität“ für die Gruppe „Gesehen, noch offen“ ist wie `threadActivityAtMs` im Server-Auto-Settle definiert (letzte Nutzernachricht oder Laufzeitpunkt, sonst Erstellung).
+- Gelesen oder ungelesen in „Zu tun“: dieselbe Regel wie `SidebarThreadRow`. `resolveThreadLastVisitedAt` (Server-Wasserzeichen, sonst lokaler Wert aus `useUiStateStore`), dann `hasUnseenCompletion` für fertige und `hasUnseenRunFailure` für fehlgeschlagene Läufe. Das Wasserzeichen setzt T3 selbst, sobald `ChatView` den Thread zeigt (`ThreadVisitWatermark`).
 - Thread-Spalten: `ChatView` im `embedded`-Modus, so wie `WorkflowThreadPane` ihn nutzt, dazu `BackgroundThreadContext`, `ComposerHandleContext`, `useOpenThreadFamily`, `PoppedOutThreadState`.
 - Oberfläche: `SidebarInset`, `WorkspacePageHeader`, `Empty`, `Button`, Kontextmenü über `readLocalApi().contextMenu`, `toastManager`.
 

@@ -19,7 +19,6 @@ import {
   TODO_COUNTED_GROUPS,
   TODO_GROUP_LABEL,
   TODO_GROUP_ORDER,
-  TODO_RECENT_DAYS,
   TODO_REASON_LABEL,
   formatSince,
   type TodoGroup,
@@ -32,7 +31,7 @@ const GROUP_DOT: Record<TodoGroup, string> = {
   waiting: "bg-warning",
   done: "bg-success",
   failed: "bg-destructive",
-  older: "bg-muted-foreground/40",
+  seen: "bg-muted-foreground/40",
 };
 
 const OPEN = "lukas:open";
@@ -115,7 +114,7 @@ function TodoRow({
           ) : null}
         </span>
         <span className="mt-0.5 shrink-0 text-xs text-muted-foreground tabular-nums">
-          {formatSince(item.group === "older" ? item.lastActivity : item.since, now)}
+          {formatSince(item.group === "seen" ? item.lastActivity : item.since, now)}
         </span>
       </button>
       {onSettle ? (
@@ -147,13 +146,13 @@ export function TodoPage() {
     environments.map((environment) => [environment.environmentId, environment.label]),
   );
   const total = TODO_COUNTED_GROUPS.reduce((sum, group) => sum + groups[group].length, 0);
-  const isEmpty = total === 0 && groups.older.length === 0;
-  const [olderOpen, setOlderOpen] = useState(false);
+  const isEmpty = total === 0 && groups.seen.length === 0;
+  const [seenOpen, setSeenOpen] = useState(false);
   const [settlingAll, setSettlingAll] = useState(false);
   const { settleOne, settleAll } = useSettleTodoThreads();
-  const settleOlder = () => {
+  const settleSeen = () => {
     setSettlingAll(true);
-    void settleAll(groups.older).finally(() => setSettlingAll(false));
+    void settleAll(groups.seen).finally(() => setSettlingAll(false));
   };
 
   return (
@@ -179,35 +178,32 @@ export function TodoPage() {
               {TODO_GROUP_ORDER.map((group) =>
                 groups[group].length === 0 ? null : (
                   <section key={group} aria-labelledby={`lukas-todo-${group}`}>
-                    {group === "older" ? (
+                    {group === "seen" ? (
                       <div className="mb-1 flex items-center gap-2 pr-1">
                         <button
                           type="button"
                           id={`lukas-todo-${group}`}
-                          aria-expanded={olderOpen}
-                          aria-controls="lukas-todo-older-list"
-                          onClick={() => setOlderOpen((open) => !open)}
+                          aria-expanded={seenOpen}
+                          aria-controls="lukas-todo-seen-list"
+                          onClick={() => setSeenOpen((open) => !open)}
                           className="flex cursor-pointer items-center gap-1 rounded-md px-3 py-0.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                         >
                           <ChevronRightIcon
                             aria-hidden
                             className={cn(
                               "size-3.5 -ml-1 transition-transform",
-                              olderOpen && "rotate-90",
+                              seenOpen && "rotate-90",
                             )}
                           />
                           {TODO_GROUP_LABEL[group]}
                           <span className="ml-1 tabular-nums">{groups[group].length}</span>
-                          <span className="ml-2 font-normal text-muted-foreground/70">
-                            gelesen, über {TODO_RECENT_DAYS} Tage still
-                          </span>
                         </button>
                         <Button
                           variant="ghost"
                           size="xs"
                           className="ml-auto"
                           disabled={settlingAll}
-                          onClick={settleOlder}
+                          onClick={settleSeen}
                         >
                           <CheckIcon aria-hidden />
                           Alle erledigen
@@ -222,9 +218,9 @@ export function TodoPage() {
                         <span className="tabular-nums">{groups[group].length}</span>
                       </h2>
                     )}
-                    {group === "older" && !olderOpen ? null : (
+                    {group === "seen" && !seenOpen ? null : (
                       <ul
-                        id={group === "older" ? "lukas-todo-older-list" : undefined}
+                        id={group === "seen" ? "lukas-todo-seen-list" : undefined}
                         className="flex flex-col gap-px"
                       >
                         {groups[group].map((item) => (
@@ -232,7 +228,7 @@ export function TodoPage() {
                             key={`${item.thread.environmentId}:${item.thread.id}`}
                             item={item}
                             now={now}
-                            onSettle={group === "older" ? () => void settleOne(item) : undefined}
+                            onSettle={group === "seen" ? () => void settleOne(item) : undefined}
                             projectTitle={
                               projectTitleByKey.get(
                                 `${item.thread.environmentId}:${item.thread.projectId}`,

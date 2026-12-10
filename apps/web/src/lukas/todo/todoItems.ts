@@ -1,19 +1,17 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal German-only frontend, copy is intentionally not run through gt */
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { partitionThreadList } from "@t3tools/client-runtime/state/thread-list";
+import { hasUnseenRunFailure } from "@t3tools/client-runtime/state/thread-settled";
 import {
   hasUnseenCompletion,
   resolveThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
 
-export type TodoGroup = "waiting" | "done" | "failed" | "older";
-
 /**
- * A read completion whose last activity lies further back than this moves from
- * "Fertig, ungelesen" to the collapsed group "Älter". Unread ones stay regardless of age.
+ * "seen": completed or failed threads the user has opened since they finished but has not
+ * settled yet. Collapsed in the page and left out of the sidebar count.
  */
-export const TODO_RECENT_DAYS = 7;
-const TODO_RECENT_MS = TODO_RECENT_DAYS * 24 * 60 * 60 * 1000;
+export type TodoGroup = "waiting" | "done" | "failed" | "seen";
 
 export type TodoReason = "approval" | "input" | "request" | "limited" | "completed" | "failed";
 
@@ -23,7 +21,10 @@ export interface TodoItem {
   readonly thread: EnvironmentThreadShell;
   /** ISO timestamp the thread has been in this state since. */
   readonly since: string;
-  /** Completion the user has not opened yet. */
+  /**
+   * Result the user has not opened since it arrived. Same rule as T3's sidebar row:
+   * `hasUnseenCompletion` for completed runs, `hasUnseenRunFailure` for failed ones.
+   */
   readonly unseen: boolean;
   /**
    * ISO timestamp of the latest activity, defined like the server's auto-settle
@@ -33,9 +34,9 @@ export interface TodoItem {
   readonly lastActivity: string;
 }
 
-export const TODO_GROUP_ORDER: ReadonlyArray<TodoGroup> = ["waiting", "done", "failed", "older"];
+export const TODO_GROUP_ORDER: ReadonlyArray<TodoGroup> = ["waiting", "done", "failed", "seen"];
 
-/** Groups that count as open work; "older" is left out of the sidebar count. */
+/** Groups that count as open work; "seen" is left out of the sidebar count. */
 export const TODO_COUNTED_GROUPS: ReadonlyArray<TodoGroup> = ["waiting", "done", "failed"];
 
 const parse = (value: string | null | undefined) => {
@@ -81,8 +82,16 @@ function lastActivityOf(thread: EnvironmentThreadShell): string {
   );
 }
 
-export function classifyTodoThread(thread: EnvironmentThreadShell): TodoItem | null {
+/**
+ * `lastVisitedAt` is the thread's visit watermark resolved like the sidebar row does
+ * (`resolveThreadLastVisitedAt`): the server's value, or the local one for older servers.
+ */
+export function classifyTodoThread(
+  thread: EnvironmentThreadShell,
+  lastVisitedAt: string | null | undefined = thread.lastVisitedAt,
+): TodoItem | null {
   const status = resolveThreadListStatus(thread);
+  const visited = { latestRun: thread.latestRun, lastVisitedAt };
   const run = thread.latestRun;
   const lastActivity = lastActivityOf(thread);
   switch (status) {
@@ -103,33 +112,39 @@ export function classifyTodoThread(thread: EnvironmentThreadShell): TodoItem | n
         unseen: false,
         lastActivity,
       };
-    case "failed":
+    case "failed": {
+      // Like resolveThreadListRowStatus: a runtime failure without a failed run has nothing
+      // to date it, so it stays unread.
+      const unseen = run?.status !== "failed" || hasUnseenRunFailure(visited);
       return {
-        group: "failed",
+        group: unseen ? "failed" : "seen",
         reason: "failed",
         thread,
         since: firstTimestamp(run?.completedAt, thread.runtime?.updatedAt, thread.updatedAt),
-        unseen: false,
+        unseen,
         lastActivity,
       };
+    }
     case "ready":
       if (run?.status === "failed") {
+        const unseen = hasUnseenRunFailure(visited);
         return {
-          group: "failed",
+          group: unseen ? "failed" : "seen",
           reason: "failed",
           thread,
           since: firstTimestamp(run.completedAt, thread.updatedAt),
-          unseen: false,
+          unseen,
           lastActivity,
         };
       }
       if (run?.status === "completed") {
+        const unseen = hasUnseenCompletion(visited);
         return {
-          group: "done",
+          group: unseen ? "done" : "seen",
           reason: "completed",
           thread,
           since: firstTimestamp(run.completedAt, thread.updatedAt),
-          unseen: hasUnseenCompletion(thread),
+          unseen,
           lastActivity,
         };
       }
@@ -149,6 +164,8 @@ export function deriveTodoItems(input: {
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly hiddenThreadKeys: ReadonlySet<string>;
   readonly hiddenKeyOf: (thread: EnvironmentThreadShell) => string;
+  /** Resolved visit watermark per thread, see `classifyTodoThread`. */
+  readonly lastVisitedAtOf?: (thread: EnvironmentThreadShell) => string | null | undefined;
   readonly now: string;
 }): Record<TodoGroup, ReadonlyArray<TodoItem>> {
   const partition = partitionThreadList({
@@ -161,25 +178,21 @@ export function deriveTodoItems(input: {
     ...partition.activeThreads,
     ...partition.workingThreads,
   ];
-  const groups: Record<TodoGroup, TodoItem[]> = { waiting: [], done: [], failed: [], older: [] };
-  const recentFrom = parse(input.now) - TODO_RECENT_MS;
+  const groups: Record<TodoGroup, TodoItem[]> = { waiting: [], done: [], failed: [], seen: [] };
   for (const thread of candidates) {
     if (input.hiddenThreadKeys.has(input.hiddenKeyOf(thread))) continue;
-    const item = classifyTodoThread(thread);
+    const item = classifyTodoThread(
+      thread,
+      input.lastVisitedAtOf ? input.lastVisitedAtOf(thread) : thread.lastVisitedAt,
+    );
     if (!item) continue;
-    if (item.group === "done" && !item.unseen && parse(item.lastActivity) < recentFrom) {
-      groups.older.push({ ...item, group: "older" });
-    } else {
-      groups[item.group].push(item);
-    }
+    groups[item.group].push(item);
   }
   // Longest wait first for open questions; newest first for results.
   groups.waiting.sort((a, b) => parse(a.since) - parse(b.since));
-  groups.done.sort(
-    (a, b) => Number(b.unseen) - Number(a.unseen) || parse(b.since) - parse(a.since),
-  );
+  groups.done.sort((a, b) => parse(b.since) - parse(a.since));
   groups.failed.sort((a, b) => parse(b.since) - parse(a.since));
-  groups.older.sort((a, b) => parse(b.lastActivity) - parse(a.lastActivity));
+  groups.seen.sort((a, b) => parse(b.lastActivity) - parse(a.lastActivity));
   return groups;
 }
 
@@ -187,7 +200,7 @@ export const TODO_GROUP_LABEL: Record<TodoGroup, string> = {
   waiting: "Wartet auf mich",
   done: "Fertig, ungelesen",
   failed: "Fehlgeschlagen",
-  older: "Älter",
+  seen: "Gesehen, noch offen",
 };
 
 export const TODO_REASON_LABEL: Record<TodoReason, string> = {

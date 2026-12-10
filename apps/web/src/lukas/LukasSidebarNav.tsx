@@ -105,7 +105,8 @@ export function LukasSidebarNav() {
   const todo = useTodoItems();
   const splitCount = useSplitPaneKeys().length;
   const waiting = todo.waiting.length;
-  // "Älter" stays out of the count on purpose.
+  // "Gesehen, noch offen" stays out of the count on purpose.
+  const openCount = waiting + todo.done.length + todo.failed.length;
   const open = (path: typeof LUKAS_TODO_PATH | typeof LUKAS_SPLIT_PATH) => {
     if (isMobile) setOpenMobile(false);
     void router.navigate({ to: path });
@@ -117,7 +118,7 @@ export function LukasSidebarNav() {
         icon={<ListTodoIcon />}
         label="Zu tun"
         shortcut="T"
-        count={waiting > 0 ? waiting : todo.done.length + todo.failed.length}
+        count={openCount}
         countTone={waiting > 0 ? "attention" : "muted"}
         active={pathname === LUKAS_TODO_PATH}
         onClick={() => open(LUKAS_TODO_PATH)}

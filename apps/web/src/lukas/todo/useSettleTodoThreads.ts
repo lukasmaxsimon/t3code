@@ -35,8 +35,8 @@ export function useSettleTodoThreads() {
     if (items.length === 0) return;
     const message =
       items.length === 1
-        ? "1 älteren Thread als erledigt markieren?"
-        : `${items.length} ältere Threads als erledigt markieren?`;
+        ? "1 gesehenen Thread als erledigt markieren?"
+        : `${items.length} gesehene Threads als erledigt markieren?`;
     const api = readLocalApi();
     const confirmed = api ? await api.dialogs.confirm(message) : window.confirm(message);
     if (!confirmed) return;
