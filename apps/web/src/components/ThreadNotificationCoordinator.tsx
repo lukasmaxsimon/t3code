@@ -203,6 +203,8 @@ export function startThreadNotifications(
       const toastKey = threadKey({ environmentId, threadId: thread.id });
       const toastId: ToastId = toastManager.add({
         onRemove: (): void => forgetToast(toastKey, toastId),
+        // lukas: keep thread toasts until dismissed (see src/lukas/UPSTREAM-TOUCHES.md)
+        timeout: 0,
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
         title,
         description: thread.title,

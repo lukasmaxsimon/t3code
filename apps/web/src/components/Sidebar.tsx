@@ -191,7 +191,6 @@ import { cn } from "~/lib/utils";
 import {
   buildDraftActionMenuItems,
   buildGroupMenuItems,
-  buildThreadActionMenuItems,
   canMarkLatestRunUnread,
   isThreadTriageAction,
   threadActionRequiresOperate,
@@ -271,6 +270,13 @@ import {
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
+// lukas: own sidebar entries and thread menu item (see src/lukas/UPSTREAM-TOUCHES.md)
+import { LukasSidebarNav } from "../lukas/LukasSidebarNav";
+import {
+  buildLukasThreadActionMenuItems,
+  isLukasThreadMenuId,
+  runLukasThreadMenuAction,
+} from "../lukas/threadMenu";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
@@ -3086,7 +3092,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const wasPoppedOut = isThreadPoppedOut(threadRef);
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
-            buildThreadActionMenuItems({
+            buildLukasThreadActionMenuItems({
               canOperate: readEnvironmentScope(
                 threadRef.environmentId,
                 AuthOrchestrationOperateScope,
@@ -3138,6 +3144,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        if (isLukasThreadMenuId(clicked.value)) {
+          if (isMobile) setOpenMobile(false);
+          runLukasThreadMenuAction(clicked.value, threadRef, router);
+          return;
+        }
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value))
@@ -3505,6 +3516,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         className="min-h-full"
         fixedHeader={
           <SidebarGroup className="z-[1]">
+            <LukasSidebarNav />
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               projectScope={
