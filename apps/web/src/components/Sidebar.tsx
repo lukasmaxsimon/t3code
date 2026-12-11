@@ -272,6 +272,7 @@ import {
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 // lukas: own sidebar entries and thread menu item (see src/lukas/UPSTREAM-TOUCHES.md)
 import { LukasSidebarNav } from "../lukas/LukasSidebarNav";
+import { LukasTodoSection } from "../lukas/todo/LukasTodoSection";
 import {
   buildLukasThreadActionMenuItems,
   isLukasThreadMenuId,
@@ -3562,6 +3563,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          {isSearchingThreads ? null : <LukasTodoSection />}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext

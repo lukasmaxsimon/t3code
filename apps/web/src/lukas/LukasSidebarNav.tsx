@@ -1,13 +1,12 @@
 /* oxlint-disable t3code/no-untranslated-copy -- personal German-only frontend, copy is intentionally not run through gt */
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { Columns2Icon, ListTodoIcon } from "lucide-react";
+import { Columns2Icon } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 
 import { useSidebarMobile } from "../components/ui/sidebar";
 import { cn } from "../lib/utils";
 import { useSplitPaneKeys } from "./split/splitStore";
 import { LUKAS_SPLIT_PATH, LUKAS_TODO_PATH } from "./threadMenu";
-import { useTodoItems } from "./todo/useTodoItems";
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const MOD_LABEL = IS_MAC ? "⌘⌥" : "Ctrl+Alt+";
@@ -96,17 +95,16 @@ function NavRow({
   );
 }
 
-/** Two entries at the top of T3's sidebar: the to-do overview and the split view. */
+/**
+ * The split view entry at the top of T3's sidebar. "Zu tun" is its own section below the search
+ * (`todo/LukasTodoSection`); Cmd+Option+T still opens the full to-do page.
+ */
 export function LukasSidebarNav() {
   useLukasShortcuts();
   const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
   const { isMobile, setOpenMobile } = useSidebarMobile();
-  const todo = useTodoItems();
   const splitCount = useSplitPaneKeys().length;
-  const waiting = todo.waiting.length;
-  // "Gesehen, noch offen" stays out of the count on purpose.
-  const openCount = waiting + todo.done.length + todo.failed.length;
   const open = (path: typeof LUKAS_TODO_PATH | typeof LUKAS_SPLIT_PATH) => {
     if (isMobile) setOpenMobile(false);
     void router.navigate({ to: path });
@@ -114,15 +112,6 @@ export function LukasSidebarNav() {
 
   return (
     <nav aria-label="Eigene Ansichten" className="flex flex-col gap-px pb-1">
-      <NavRow
-        icon={<ListTodoIcon />}
-        label="Zu tun"
-        shortcut="T"
-        count={openCount}
-        countTone={waiting > 0 ? "attention" : "muted"}
-        active={pathname === LUKAS_TODO_PATH}
-        onClick={() => open(LUKAS_TODO_PATH)}
-      />
       <NavRow
         icon={<Columns2Icon />}
         label="Split"
