@@ -2,17 +2,10 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useParams, useRouter } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
-import {
-  CheckIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
-  MessageCircleQuestionIcon,
-  ShieldQuestionIcon,
-  UserRoundIcon,
-} from "lucide-react";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { useMessages } from "gt-react";
 
-import { CollapsibleSectionHeader } from "../../components/ui/collapsible-section-header";
+import { Badge } from "../../components/ui/badge";
 import { useSidebarMobile } from "../../components/ui/sidebar";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -26,19 +19,19 @@ import { useSettleTodoThreads } from "./useSettleTodoThreads";
 import { useTodoItems } from "./useTodoItems";
 
 const COLLAPSED_KEY = "lukas:sidebar-todo-collapsed:v1";
-const MAX_ROWS = 8;
+const MAX_ROWS = 5;
 
 /**
- * Icon and colour per reason, the same ones `SidebarThreadRow` uses for its status
- * (TOP_STATUS_ICONS and the `runStatus` class names there).
+ * Status word on the second row line, in T3's status colours (warning, error, success).
+ * Waiting rows all read "Wartet auf dich", except the usage limit, which I cannot answer.
  */
-const STATUS_LOOK: Record<TodoItem["reason"], { icon: typeof CheckIcon; className: string }> = {
-  approval: { icon: ShieldQuestionIcon, className: "text-warning-foreground" },
-  input: { icon: MessageCircleQuestionIcon, className: "text-indigo-600 dark:text-indigo-300" },
-  request: { icon: UserRoundIcon, className: "text-guest-foreground" },
-  limited: { icon: CircleAlertIcon, className: "text-warning-foreground" },
-  failed: { icon: CircleAlertIcon, className: "text-error-foreground" },
-  completed: { icon: CircleCheckIcon, className: "text-success-foreground" },
+const STATUS_LOOK: Record<TodoItem["reason"], { label: string; className: string }> = {
+  approval: { label: "Wartet auf dich", className: "text-warning-foreground" },
+  input: { label: "Wartet auf dich", className: "text-warning-foreground" },
+  request: { label: "Wartet auf dich", className: "text-warning-foreground" },
+  limited: { label: "Usage-Limit", className: "text-warning-foreground" },
+  failed: { label: "Fehlgeschlagen", className: "text-error-foreground" },
+  completed: { label: "Fertig", className: "text-success-foreground" },
 };
 
 /** Same short form as the time in T3's sidebar rows ("now", "5m", "2h"). */
@@ -59,16 +52,19 @@ function TodoRow(props: {
 }) {
   const { item } = props;
   const look = STATUS_LOOK[item.reason];
-  const Icon = look.icon;
   const reasonLabel = TODO_REASON_LABEL[item.reason];
+  const waiting = item.group === "waiting";
+  const unreadDot = item.group === "done" && item.unseen;
   return (
-    <li className="list-none py-px">
+    <li className="list-none">
       <div
+        data-todo-group={item.group}
         className={cn(
-          "group/sidebar-row relative flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm",
-          props.active
-            ? "bg-sidebar-row-active text-sidebar-foreground"
-            : "text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+          "group/sidebar-row relative flex w-full flex-col gap-0.5 rounded-md border-l-2 py-1.5 ps-2 pe-2 text-sm",
+          waiting
+            ? "border-warning bg-warning/8 hover:bg-warning/14 dark:bg-warning/10 dark:hover:bg-warning/16"
+            : "border-transparent hover:bg-sidebar-row-hover",
+          props.active && "bg-sidebar-row-active",
         )}
       >
         <button
@@ -78,31 +74,43 @@ function TodoRow(props: {
           aria-label={`${item.thread.title}, ${reasonLabel}${props.projectTitle ? `, ${props.projectTitle}` : ""}`}
           className="absolute inset-0 cursor-pointer rounded-md outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/70"
         />
-        <span className="pointer-events-none flex shrink-0">
-          <Icon aria-hidden className={cn("size-3.5", look.className)} />
-        </span>
-        <span className="pointer-events-none min-w-12 flex-1 truncate font-medium text-foreground">
-          {item.thread.title}
-        </span>
-        {props.projectTitle ? (
-          <span className="pointer-events-none max-w-[40%] min-w-0 shrink truncate text-xs text-muted-foreground/70 group-any-hover/sidebar-row:hidden group-has-[:focus-visible]/sidebar-row:hidden">
-            {props.projectTitle}
+        <span className="pointer-events-none flex min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate leading-5 font-medium text-sidebar-foreground">
+            {item.thread.title}
           </span>
-        ) : null}
-        <span className="relative flex h-6 min-w-8 shrink-0 items-center justify-end">
-          <span className="pointer-events-none text-xs text-secondary-label tabular-nums group-any-hover/sidebar-row:hidden group-has-[:focus-visible]/sidebar-row:hidden">
+          {unreadDot ? (
+            <span
+              aria-label="Ungelesen"
+              className="size-2 shrink-0 rounded-full bg-info group-any-hover/sidebar-row:hidden group-has-[:focus-visible]/sidebar-row:hidden"
+            />
+          ) : null}
+        </span>
+        <span className="pointer-events-none flex min-w-0 items-center text-xs leading-4 text-sidebar-muted-foreground">
+          <span className={cn("shrink-0 font-medium", look.className)}>{look.label}</span>
+          {props.projectTitle ? (
+            <span className="min-w-0 truncate">
+              <span aria-hidden className="px-1">
+                ·
+              </span>
+              {props.projectTitle}
+            </span>
+          ) : null}
+          <span className="shrink-0 tabular-nums">
+            <span aria-hidden className="px-1">
+              ·
+            </span>
             <RelativeTime timestamp={item.since} />
           </span>
-          <button
-            type="button"
-            onClick={props.onSettle}
-            // Takes the place of the time and project name on hover, like Settle in T3's rows.
-            className="pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground opacity-0 outline-none hover:text-foreground focus-visible:pointer-events-auto focus-visible:static focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100"
-          >
-            <CheckIcon aria-hidden className="size-3" />
-            Erledigen
-          </button>
         </span>
+        <button
+          type="button"
+          onClick={props.onSettle}
+          // Sits over the end of the title line on hover, like Settle in T3's rows.
+          className="pointer-events-none absolute top-1 right-1 inline-flex h-6 cursor-pointer items-center gap-1 rounded-md bg-sidebar px-1.5 text-xs text-muted-foreground opacity-0 shadow-xs outline-none hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100"
+        >
+          <CheckIcon aria-hidden className="size-3" />
+          Erledigen
+        </button>
       </div>
     </li>
   );
@@ -140,62 +148,71 @@ export function LukasTodoSection() {
   };
 
   return (
-    <section aria-label="Zu tun" data-testid="lukas-todo-section" className="pb-2">
-      <div className="mx-0.5">
-        <CollapsibleSectionHeader
-          expanded={!collapsed}
+    <section
+      aria-label="Zu tun"
+      data-testid="lukas-todo-section"
+      className="mb-3 border-b border-sidebar-border pb-3"
+    >
+      <div className="rounded-lg bg-primary/5 p-1 dark:bg-primary/10">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
           onClick={() => setCollapsed(!collapsed)}
-          tone={todo.waiting.length > 0 ? "emphasized" : "muted"}
-          accessory={
-            <span
-              className={cn(
-                "font-normal tabular-nums",
-                todo.waiting.length > 0 && "text-warning-foreground",
-              )}
-            >
-              {items.length}
-            </span>
-          }
+          className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm font-semibold text-sidebar-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
         >
-          Zu tun
-        </CollapsibleSectionHeader>
-      </div>
-      {collapsed ? null : items.length === 0 ? (
-        <p className="px-2 py-1 text-xs text-sidebar-muted-foreground/70">Nichts offen</p>
-      ) : (
-        <>
-          <ul className="flex flex-col">
-            {visible.map((item) => (
-              <TodoRow
-                key={`${item.thread.environmentId}:${item.thread.id}`}
-                item={item}
-                projectTitle={
-                  projectTitleByKey.get(`${item.thread.environmentId}:${item.thread.projectId}`) ??
-                  null
-                }
-                active={
-                  params.environmentId === item.thread.environmentId &&
-                  params.threadId === item.thread.id
-                }
-                onOpen={() => open(item)}
-                onSettle={() => void settleOne(item)}
-              />
-            ))}
-          </ul>
-          {items.length > MAX_ROWS ? (
-            <button
-              type="button"
-              onClick={() => {
-                if (isMobile) setOpenMobile(false);
-                void router.navigate({ to: LUKAS_TODO_PATH });
-              }}
-              className="mt-px flex h-7 w-full cursor-pointer items-center rounded-md px-2 text-xs text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/70"
-            >
-              Alle anzeigen ({items.length})
-            </button>
+          <span className="min-w-0 truncate">Zu tun</span>
+          {items.length > 0 ? (
+            <Badge size="sm">
+              <span className="tabular-nums">{items.length}</span>
+            </Badge>
           ) : null}
-        </>
-      )}
+          <span className="flex-1" />
+          <ChevronDownIcon
+            aria-hidden
+            className={cn(
+              "size-3.5 shrink-0 text-sidebar-muted-foreground transition-transform",
+              collapsed && "-rotate-90",
+            )}
+          />
+        </button>
+        {collapsed ? null : items.length === 0 ? (
+          <p className="px-2 pb-1.5 text-xs text-sidebar-muted-foreground">Nichts offen</p>
+        ) : (
+          <>
+            <ul className="flex flex-col gap-0.5">
+              {visible.map((item) => (
+                <TodoRow
+                  key={`${item.thread.environmentId}:${item.thread.id}`}
+                  item={item}
+                  projectTitle={
+                    projectTitleByKey.get(
+                      `${item.thread.environmentId}:${item.thread.projectId}`,
+                    ) ?? null
+                  }
+                  active={
+                    params.environmentId === item.thread.environmentId &&
+                    params.threadId === item.thread.id
+                  }
+                  onOpen={() => open(item)}
+                  onSettle={() => void settleOne(item)}
+                />
+              ))}
+            </ul>
+            {items.length > MAX_ROWS ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isMobile) setOpenMobile(false);
+                  void router.navigate({ to: LUKAS_TODO_PATH });
+                }}
+                className="mt-0.5 flex h-7 w-full cursor-pointer items-center rounded-md px-2 text-xs font-medium text-primary outline-none hover:underline focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/70"
+              >
+                Alle anzeigen ({items.length})
+              </button>
+            ) : null}
+          </>
+        )}
+      </div>
     </section>
   );
 }
