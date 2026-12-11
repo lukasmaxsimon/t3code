@@ -22,16 +22,17 @@ const COLLAPSED_KEY = "lukas:sidebar-todo-collapsed:v1";
 const MAX_ROWS = 5;
 
 /**
- * Status word on the second row line, in T3's status colours (warning, error, success).
+ * Status word on the second row line, in T3's status colours (warning, error).
  * Waiting rows all read "Wartet auf dich", except the usage limit, which I cannot answer.
+ * Done rows show no status word: the line starts with the project.
  */
-const STATUS_LOOK: Record<TodoItem["reason"], { label: string; className: string }> = {
+const STATUS_LOOK: Record<TodoItem["reason"], { label: string; className: string } | null> = {
   approval: { label: "Wartet auf dich", className: "text-warning-foreground" },
   input: { label: "Wartet auf dich", className: "text-warning-foreground" },
   request: { label: "Wartet auf dich", className: "text-warning-foreground" },
   limited: { label: "Usage-Limit", className: "text-warning-foreground" },
   failed: { label: "Fehlgeschlagen", className: "text-error-foreground" },
-  completed: { label: "Fertig", className: "text-success-foreground" },
+  completed: null,
 };
 
 /** Same short form as the time in T3's sidebar rows ("now", "5m", "2h"). */
@@ -86,19 +87,25 @@ function TodoRow(props: {
           ) : null}
         </span>
         <span className="pointer-events-none flex min-w-0 items-center text-xs leading-4 text-sidebar-muted-foreground">
-          <span className={cn("shrink-0 font-medium", look.className)}>{look.label}</span>
+          {look ? (
+            <span className={cn("shrink-0 font-medium", look.className)}>{look.label}</span>
+          ) : null}
           {props.projectTitle ? (
             <span className="min-w-0 truncate">
-              <span aria-hidden className="px-1">
-                ·
-              </span>
-              {props.projectTitle}
+              {look ? (
+                <span aria-hidden className="px-1">
+                  ·
+                </span>
+              ) : null}
+              <span className="font-semibold">{props.projectTitle}</span>
             </span>
           ) : null}
           <span className="shrink-0 tabular-nums">
-            <span aria-hidden className="px-1">
-              ·
-            </span>
+            {look || props.projectTitle ? (
+              <span aria-hidden className="px-1">
+                ·
+              </span>
+            ) : null}
             <RelativeTime timestamp={item.since} />
           </span>
         </span>
