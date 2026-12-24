@@ -156,6 +156,9 @@ overrides:
   # @cloudflare/unenv-preset peers on this exact version, but alchemy's runtime
   # takes a caret range, so lockfile-free installs drift to a newer prerelease.
   unenv: 2.0.0-rc.24
+  # 7.1.1 fixes Windows command and argument injection through cmd.exe
+  # (CVE-2026-137197, CVE-2026-137198, CVE-2026-137199).
+  cross-spawn: 7.1.1
   # The dbus-next patch drops usocket from the package, but pnpm resolves from the
   # registry manifest, so the edge has to be cut here as well.
   "dbus-next>usocket": "-"
